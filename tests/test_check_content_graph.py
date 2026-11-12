@@ -123,5 +123,49 @@ class ContentGraphTests(unittest.TestCase):
         self.assert_fails("unreadable JSON")
 
 
+    def test_null_entry_is_rejected(self):
+        self.edit("npcs.json", lambda d: d.append(None))
+        self.assert_fails("expected a JSON object")
+
+    def test_null_file_is_rejected(self):
+        with open(os.path.join(self.d, "items.json"), "w", encoding="utf-8") as fh:
+            fh.write("null")
+        self.assert_fails("expected a JSON array")
+
+    def test_map_unknown_unlock_scene(self):
+        def f(d):
+            n = next(n for n in d if n.get("unlockRequirements"))
+            n["unlockRequirements"]["completedScenes"] = ["ghost_scene"]
+        self.edit("act1_map.json", f)
+        self.assert_fails("unknown scene 'ghost_scene'")
+
+    def test_map_unknown_unlock_npc(self):
+        def f(d):
+            n = next(n for n in d if n.get("unlockRequirements"))
+            n["unlockRequirements"]["minDisposition"] = {"ghost": 0.1}
+        self.edit("act1_map.json", f)
+        self.assert_fails("unknown npc 'ghost'")
+
+    def test_reverse_only_edge_is_not_reachable(self):
+        def f(d):
+            start = next(n for n in d if n.get("isUnlocked"))
+            d.append({"id": "one_way", "sceneId": "", "connectedTo": [start["id"]], "isUnlocked": False})
+        self.edit("act1_map.json", f)
+        self.assert_fails("map:one_way: not reachable")
+
+    def test_disposition_objective_unknown_npc(self):
+        def f(d):
+            o = next(o for q in d for o in q.get("objectives", []) if o.get("type") == "disposition")
+            o["targetId"] = "ghost"
+        self.edit("quests.json", f)
+        self.assert_fails("unknown npc 'ghost'")
+
+    def test_duel_objective_requires_target(self):
+        def f(d):
+            o = next(o for q in d for o in q.get("objectives", []) if o.get("type") == "duel")
+            o["targetId"] = ""
+        self.edit("quests.json", f)
+        self.assert_fails("missing npc reference")
+
 if __name__ == "__main__":
     unittest.main()

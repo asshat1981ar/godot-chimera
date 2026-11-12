@@ -28,21 +28,29 @@ class Graph:
 def load(data_dir, name, g):
     path = os.path.join(data_dir, name)
     if not os.path.isfile(path):
-        return None
+        return _ABSENT
     try:
         with open(path, encoding="utf-8") as fh:
             return json.load(fh)
     except (OSError, ValueError) as exc:
         g.err("parse", name, f"unreadable JSON ({exc})")
-        return None
+        return _ABSENT
+
+
+_ABSENT = object()
 
 
 def as_list(v, name, g):
-    if v is None:
+    # The game keeps every loaded array entry and calls .get on it, so a null or
+    # non-object entry (or a file that is just `null`) is an error, not something to drop.
+    if v is _ABSENT:
         return []
     if not isinstance(v, list):
         g.err("shape", name, "expected a JSON array")
         return []
+    for i, x in enumerate(v):
+        if not isinstance(x, dict):
+            g.err("shape", f"{name}[{i}]", "expected a JSON object")
     return [x for x in v if isinstance(x, dict)]
 
 
@@ -93,9 +101,9 @@ def check(data_dir):
 
     # personas keyed by npc id
     persona_ids = set(personas) if isinstance(personas, dict) else set()
-    if personas is not None and not isinstance(personas, dict):
+    if personas is not _ABSENT and not isinstance(personas, dict):
         g.err("shape", "npc_personas.json", "expected a JSON object")
-    if personas is not None:
+    if personas is not _ABSENT:
         for nid in sorted(npc_ids - persona_ids):
             g.err("ref", "npc_personas.json", f"npc '{nid}' has no persona")
         for pid in sorted(persona_ids - npc_ids):
@@ -125,23 +133,28 @@ def check(data_dir):
             unlocked.add(n.get("id"))
         for c in n.get("connectedTo") or []:
             check_ref(g, "map node", w + ".connectedTo", c, node_ids)
-    # edges may be one-directional; treat as undirected for reachability
-    und = {k: set(v) for k, v in adj.items()}
-    for k, vs in adj.items():
-        for v in vs:
-            und.setdefault(v, set()).add(k)
+        reqs = n.get("unlockRequirements") or {}
+        if reqs:
+            # GameState._unlock_gates opens these nodes once the requirements are met.
+            unlocked.add(n.get("id"))
+        for sid in reqs.get("completedScenes") or []:
+            check_ref(g, "scene", w + ".unlockRequirements.completedScenes", sid, scene_ids, optional=False)
+        for k in reqs.get("minDisposition") or {}:
+            check_ref(g, "npc", w + ".unlockRequirements.minDisposition", k, npc_ids, optional=False)
+    # Simulation.travel_to only follows the current node's own connectedTo list, so
+    # reachability follows edges in their authored direction.
     seen, stack = set(), list(unlocked)
     while stack:
         cur = stack.pop()
         if cur not in seen:
             seen.add(cur)
-            stack.extend(und.get(cur, ()))
+            stack.extend(adj.get(cur, ()))
     for nid in sorted(x for x in node_ids if x not in seen):
-        g.err("reachable", f"map:{nid}", "not reachable from any default-unlocked node")
+        g.err("reachable", f"map:{nid}", "not reachable from any default-unlocked or gate-unlocked node")
 
     # dialogue trees
     trees = {}
-    if trees_doc is not None:
+    if trees_doc is not _ABSENT:
         if isinstance(trees_doc, dict) and isinstance(trees_doc.get("trees"), dict):
             trees = trees_doc["trees"]
         else:
@@ -213,8 +226,9 @@ def check(data_dir):
                 check_ref(g, "map node", ow, tid, node_ids, optional=False)
             elif t == "reveal":
                 check_ref(g, "reveal tag", ow, tid, reveal_tags, optional=False)
-            elif t == "duel":
-                check_ref(g, "npc", ow, tid, npc_ids)
+            elif t in ("duel", "disposition"):
+                # Quest progress matches these events on the exact NPC id.
+                check_ref(g, "npc", ow, tid, npc_ids, optional=False)
         unique(g, "objective", w, obj_ids)
         rw = q.get("rewards") or {}
         for k in rw.get("disposition") or {}:
@@ -245,7 +259,7 @@ def check(data_dir):
         unique(g, "ending", w, end_ids)
 
     # portrait manifest
-    if portraits is not None:
+    if portraits is not _ABSENT:
         plist = portraits.get("portraits") if isinstance(portraits, dict) else None
         if not isinstance(plist, list):
             g.err("shape", "portrait_manifest.json", "expected {portraits: []}")

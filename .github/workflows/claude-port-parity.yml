@@ -50,7 +50,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: "/port-parity"
           claude_args: |
-            --permission-mode auto
+            --permission-mode dontAsk
             --model ${{ vars.CLAUDE_MODEL || 'claude-sonnet-5-5' }}
             --max-turns 20
             --add-dir upstream-kotlin
@@ -94,7 +94,7 @@ jobs:
             echo
             echo "| Rule | Godot | Kotlin | Status |"
             echo "|---|---|---|---|"
-            jq -r '.rules[:80][] | select(.status != "match") | "| \(.rule[0:160] | gsub("[|\n]";" ") | gsub("@";"@\u200b")) | \(.godot[0:300] | gsub("[|\n]";" ") | gsub("@";"@\u200b")) | \(.kotlin[0:300] | gsub("[|\n]";" ") | gsub("@";"@\u200b")) | \(.status) |"' <<<"$OUT"
+            jq -r '[.rules[] | select(.status != "match")][:80][] | "| \(.rule[0:160] | gsub("[|\n]";" ") | gsub("@";"@\u200b")) | \(.godot[0:300] | gsub("[|\n]";" ") | gsub("@";"@\u200b")) | \(.kotlin[0:300] | gsub("[|\n]";" ") | gsub("@";"@\u200b")) | \(.status) |"' <<<"$OUT"
           } > "$RUNNER_TEMP/body.md"
           cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
           if [ "$(jq '.rules | length' <<<"$OUT")" = "0" ]; then

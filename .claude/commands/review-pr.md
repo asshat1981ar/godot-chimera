@@ -13,7 +13,7 @@ Perform a comprehensive review of this Godot 4.2 GDScript project using subagent
 - documentation-accuracy-reviewer
 - security-code-reviewer
 
-Also run, based on the changed files (`gh pr diff --name-only`):
+Also run, based on the changed files (`gh pr diff <PR_NUMBER> --name-only`, with the PR_NUMBER from the invocation; the job checks out a detached merge commit, so a bare `gh pr diff` cannot find the PR):
 
 - signal-scene-integrity-reviewer: any `.gd` or `.tscn` change
 - content-graph-reviewer: any `data/**` change

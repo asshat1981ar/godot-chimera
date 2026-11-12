@@ -8,7 +8,8 @@ on:
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
   issue_comment:
-    types: [created]
+    # edited and deleted recompute the status when an approval comment changes or goes away.
+    types: [created, edited, deleted]
 
 permissions: {}
 

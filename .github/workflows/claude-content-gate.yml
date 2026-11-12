@@ -11,7 +11,10 @@ name: claude-content-gate
 #    no Bash) and adds an explanation. Its output never decides pass/fail; empty output is a
 #    WARN. Never make `explain` a required check.
 on:
-  pull_request:
+  # zizmor: ignore[dangerous-triggers] -- pull_request_target runs this file from the base branch, so a PR
+  # cannot edit the gate to pass itself. No job executes PR code: the checker comes from the base commit
+  # and runs with `python3 -I` against PR data, and `explain` gets Read/Glob/Grep only, same-repo PRs only.
+  pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions: {}
@@ -72,6 +75,12 @@ jobs:
             echo "report=no data dir" >> "$GITHUB_OUTPUT"
             echo "Content graph: not relevant (no data/ directory on base or head)." >> "$GITHUB_STEP_SUMMARY"
             exit 0
+          fi
+          if [ ! -f pr-head/scripts/check_content_graph.py ]; then
+            echo "verdict=fail" >> "$GITHUB_OUTPUT"
+            echo "report=checker removed by this PR" >> "$GITHUB_OUTPUT"
+            echo "::error::scripts/check_content_graph.py exists on the base branch but this PR removes it; failing closed."
+            exit 1
           fi
           rc=0
           python3 -I scripts/check_content_graph.py pr-head/data > "$RUNNER_TEMP/graph.txt" 2>&1 || rc=$?
@@ -161,7 +170,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: "/content-gate PR_NUMBER: ${{ github.event.pull_request.number }}"
           claude_args: |
-            --permission-mode auto
+            --permission-mode dontAsk
             --model ${{ vars.CLAUDE_MODEL || 'claude-sonnet-5-5' }}
             --max-turns 15
             --allowedTools "Read,Glob,Grep"
